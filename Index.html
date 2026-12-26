@@ -1,0 +1,714 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>SKY BIRD</title>
+
+<style>
+*{box-sizing:border-box}
+html,body{
+ margin:0;
+ width:100%;
+ height:100%;
+ overflow:hidden;
+ font-family:Arial,sans-serif;
+ background:#54c9f5;
+ touch-action:none;
+}
+canvas{
+ display:block;
+ width:100%;
+ height:100%;
+}
+button{
+ border:0;
+ border-radius:30px;
+ padding:14px 27px;
+ margin:7px;
+ font-size:17px;
+ font-weight:bold;
+ background:#ffd447;
+ color:#17334b;
+ box-shadow:0 4px 0 #c88b16;
+ cursor:pointer;
+}
+button:active{
+ transform:translateY(3px);
+ box-shadow:none;
+}
+.panel{
+ position:absolute;
+ inset:0;
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ justify-content:center;
+ text-align:center;
+ background:rgba(5,24,52,.82);
+ color:white;
+ padding:20px;
+}
+h1{
+ font-size:clamp(38px,10vw,55px);
+ color:#ffe66d;
+ margin:0 0 12px;
+ text-shadow:0 4px #a95724;
+}
+h2{font-size:30px;margin:8px}
+p{margin:8px;color:#e2f5ff}
+#hud{
+ position:absolute;
+ top:14px;
+ left:0;
+ width:100%;
+ display:flex;
+ justify-content:center;
+ align-items:center;
+ gap:14px;
+ pointer-events:none;
+ color:white;
+ font-size:22px;
+ font-weight:bold;
+ text-shadow:0 2px 5px #123;
+}
+#score{font-size:34px}
+#coinHud{font-size:18px}
+#pauseBtn{
+ position:absolute;
+ top:14px;
+ right:12px;
+ padding:10px 15px;
+ margin:0;
+ font-size:17px;
+}
+#soundBtn{background:#8be3ff}
+.small{font-size:13px;color:#c9eaff}
+</style>
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud" style="display:none">
+ <span id="score">0</span>
+ <span id="coinHud">🪙 0</span>
+</div>
+
+<button id="pauseBtn" style="display:none">Ⅱ</button>
+
+<div class="panel" id="menu">
+ <h1>SKY BIRD</h1>
+ <p>FLY HIGH • COLLECT COINS</p>
+ <p id="menuBest">BEST SCORE: 0</p>
+ <p id="menuCoins">TOTAL COINS: 0</p>
+ <button id="playBtn">PLAY GAME</button>
+ <button id="soundBtn">SOUND: ON</button>
+ <p class="small">Tap the screen to fly</p>
+</div>
+
+<div class="panel" id="pausePanel" style="display:none">
+ <h1>PAUSED</h1>
+ <button id="resumeBtn">RESUME</button>
+ <button id="pauseRestartBtn">RESTART</button>
+ <button id="pauseMenuBtn">MAIN MENU</button>
+</div>
+
+<div class="panel" id="gameover" style="display:none">
+ <h1>GAME OVER</h1>
+ <h2 id="finalScore">SCORE: 0</h2>
+ <p id="finalCoins">COINS: 0</p>
+ <p id="finalBest">BEST SCORE: 0</p>
+ <button id="againBtn">PLAY AGAIN</button>
+ <button id="overMenuBtn">MAIN MENU</button>
+</div>
+
+<script>
+"use strict";
+
+/* SETUP */
+
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const $=id=>document.getElementById(id);
+
+let W=innerWidth;
+let H=innerHeight;
+let DPR=Math.min(window.devicePixelRatio||1,2);
+
+function resize(){
+ W=innerWidth;
+ H=innerHeight;
+ DPR=Math.min(window.devicePixelRatio||1,2);
+
+ canvas.width=Math.round(W*DPR);
+ canvas.height=Math.round(H*DPR);
+
+ ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+resize();
+window.addEventListener("resize",resize);
+
+/* SAVE SYSTEM */
+
+function getSaved(key){
+ try{
+  return Math.max(0,Number(localStorage.getItem(key))||0);
+ }catch(e){
+  return 0;
+ }
+}
+
+function save(key,value){
+ try{
+  localStorage.setItem(key,String(value));
+ }catch(e){}
+}
+
+let bestScore=getSaved("skyBirdBest");
+let totalCoins=getSaved("skyBirdTotalCoins");
+
+/* GAME VARIABLES */
+
+let bird=null;
+let pipes=[];
+let coins=[];
+
+let score=0;
+let collected=0;
+let velocity=0;
+let gameSpeed=3.1;
+let spawnTimer=0;
+let gameTime=0;
+let lastTime=0;
+
+let running=false;
+let paused=false;
+let gameState="menu";
+
+const groundHeight=42;
+
+/* SOUND */
+
+let soundOn=true;
+let audio=null;
+
+function playSound(freq,duration=.12,type="sine"){
+ if(!soundOn)return;
+
+ try{
+  audio=audio||new(window.AudioContext||window.webkitAudioContext)();
+
+  if(audio.state==="suspended")audio.resume();
+
+  const oscillator=audio.createOscillator();
+  const gain=audio.createGain();
+
+  oscillator.type=type;
+  oscillator.frequency.value=freq;
+
+  gain.gain.setValueAtTime(.07,audio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(
+   .001,audio.currentTime+duration
+  );
+
+  oscillator.connect(gain);
+  gain.connect(audio.destination);
+
+  oscillator.start();
+  oscillator.stop(audio.currentTime+duration);
+ }catch(e){}
+}
+
+function toggleSound(){
+ soundOn=!soundOn;
+ $("soundBtn").textContent="SOUND: "+(soundOn?"ON":"OFF");
+
+ if(soundOn)playSound(650);
+}
+
+/* BACKGROUND */
+
+function drawBackground(time){
+ const sky=ctx.createLinearGradient(0,0,0,H);
+ sky.addColorStop(0,"#48bdf0");
+ sky.addColorStop(1,"#d8f5ff");
+
+ ctx.fillStyle=sky;
+ ctx.fillRect(0,0,W,H);
+
+ // Sun
+ ctx.fillStyle="#fff2a6";
+ ctx.beginPath();
+ ctx.arc(W*.82,H*.17,32,0,Math.PI*2);
+ ctx.fill();
+
+ // Clouds
+ ctx.fillStyle="rgba(255,255,255,.9)";
+
+ for(let i=0;i<5;i++){
+  let x=(i*155-time*.4)%(W+130);
+  if(x<0)x+=W+130;
+
+  let y=H*.16+(i%3)*H*.09;
+
+  ctx.beginPath();
+  ctx.arc(x,y,19,0,Math.PI*2);
+  ctx.arc(x+23,y-10,27,0,Math.PI*2);
+  ctx.arc(x+50,y,20,0,Math.PI*2);
+  ctx.fill();
+ }
+
+ // Hills
+ ctx.fillStyle="#81d27d";
+ ctx.beginPath();
+ ctx.moveTo(0,H*.76);
+ ctx.quadraticCurveTo(W*.22,H*.58,W*.48,H*.76);
+ ctx.quadraticCurveTo(W*.77,H*.55,W,H*.73);
+ ctx.lineTo(W,H);
+ ctx.lineTo(0,H);
+ ctx.fill();
+
+ // Ground
+ ctx.fillStyle="#e8d18b";
+ ctx.fillRect(0,H-groundHeight,W,groundHeight);
+
+ ctx.fillStyle="#80b84e";
+ ctx.fillRect(0,H-groundHeight,W,6);
+
+ // Moving ground marks
+ ctx.fillStyle="#c9a96a";
+
+ for(let i=0;i<W/35+2;i++){
+  let x=(i*35-gameTime*gameSpeed*2)%W;
+  if(x<0)x+=W;
+  ctx.fillRect(x,H-20,14,3);
+ }
+}
+
+/* BIRD */
+
+function drawBird(){
+ if(!bird)return;
+
+ ctx.save();
+ ctx.translate(bird.x,bird.y);
+
+ ctx.rotate(Math.max(-.45,Math.min(.65,velocity*.045)));
+
+ // Tail
+ ctx.fillStyle="#e56b2f";
+ ctx.beginPath();
+ ctx.moveTo(-13,0);
+ ctx.lineTo(-29,-10);
+ ctx.lineTo(-25,10);
+ ctx.closePath();
+ ctx.fill();
+
+ // Body
+ const body=ctx.createLinearGradient(-15,-15,15,15);
+ body.addColorStop(0,"#fff276");
+ body.addColorStop(1,"#ff9826");
+
+ ctx.fillStyle=body;
+ ctx.beginPath();
+ ctx.ellipse(0,0,19,15,0,0,Math.PI*2);
+ ctx.fill();
+
+ // Wing
+ ctx.fillStyle="#ed792c";
+ ctx.beginPath();
+ ctx.ellipse(-5,5,10,6,-.5,0,Math.PI*2);
+ ctx.fill();
+
+ // Eye
+ ctx.fillStyle="white";
+ ctx.beginPath();
+ ctx.arc(9,-6,6,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.fillStyle="#142e47";
+ ctx.beginPath();
+ ctx.arc(11,-6,2.5,0,Math.PI*2);
+ ctx.fill();
+
+ // Beak
+ ctx.fillStyle="#ff5435";
+ ctx.beginPath();
+ ctx.moveTo(16,-2);
+ ctx.lineTo(29,4);
+ ctx.lineTo(16,8);
+ ctx.closePath();
+ ctx.fill();
+
+ ctx.restore();
+}
+
+/* PIPE DESIGN
+   No vertical highlight stripe.
+   The gap remains completely clear.
+*/
+
+function drawPipe(p){
+ const bottom=p.top+p.gap;
+
+ const gradient=ctx.createLinearGradient(p.x,0,p.x+58,0);
+ gradient.addColorStop(0,"#087b3d");
+ gradient.addColorStop(.5,"#20a85b");
+ gradient.addColorStop(1,"#087b3d");
+
+ // Top pipe
+ ctx.fillStyle=gradient;
+ ctx.fillRect(p.x,0,58,p.top);
+
+ ctx.fillStyle="#159b4e";
+ ctx.fillRect(p.x-5,p.top-18,68,18);
+
+ // Bottom pipe
+ ctx.fillStyle=gradient;
+ ctx.fillRect(
+  p.x,
+  bottom,
+  58,
+  Math.max(0,H-groundHeight-bottom)
+ );
+
+ ctx.fillStyle="#159b4e";
+ ctx.fillRect(p.x-5,bottom,68,18);
+}
+
+/* COINS */
+
+function drawCoin(c){
+ ctx.save();
+ ctx.translate(c.x,c.y);
+
+ ctx.fillStyle="#ffbd16";
+ ctx.beginPath();
+ ctx.arc(0,0,14,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.strokeStyle="#fff18b";
+ ctx.lineWidth=3;
+ ctx.beginPath();
+ ctx.arc(0,0,10,0,Math.PI*2);
+ ctx.stroke();
+
+ ctx.fillStyle="#fff5b1";
+ ctx.font="bold 16px Arial";
+ ctx.textAlign="center";
+ ctx.textBaseline="middle";
+ ctx.fillText("$",0,1);
+
+ ctx.restore();
+}
+
+/* CREATE PIPES */
+
+function addPipe(){
+ const gap=Math.min(210,Math.max(165,H*.29));
+
+ const minTop=65;
+ const maxTop=Math.max(minTop,H-groundHeight-gap-90);
+
+ const top=minTop+Math.random()*(maxTop-minTop);
+ const x=W+35;
+
+ pipes.push({
+  x:x,
+  top:top,
+  gap:gap,
+  passed:false
+ });
+
+ coins.push({
+  x:x+85,
+  y:top+gap/2,
+  taken:false
+ });
+}
+
+/* SCORE */
+
+function updateScore(){
+ $("score").textContent=score;
+ $("coinHud").textContent="🪙 "+collected;
+}
+
+function collectCoin(c){
+ c.taken=true;
+
+ collected++;
+ totalCoins++;
+
+ score+=5;
+
+ save("skyBirdTotalCoins",totalCoins);
+
+ updateScore();
+ playSound(950,.15,"sine");
+}
+
+/* COLLISION */
+
+function circleRect(cx,cy,r,rx,ry,rw,rh){
+ const nearestX=Math.max(rx,Math.min(cx,rx+rw));
+ const nearestY=Math.max(ry,Math.min(cy,ry+rh));
+
+ const dx=cx-nearestX;
+ const dy=cy-nearestY;
+
+ return dx*dx+dy*dy<r*r;
+}
+
+function pipeCollision(p){
+ const topHit=circleRect(
+  bird.x,bird.y,bird.r,
+  p.x-5,Math.max(0,p.top-18),
+  68,Math.min(H,p.top)-Math.max(0,p.top-18)
+ );
+
+ const bottom=p.top+p.gap;
+
+ const bottomHit=circleRect(
+  bird.x,bird.y,bird.r,
+  p.x-5,bottom,
+  68,Math.max(0,H-groundHeight-bottom)
+ );
+
+ return topHit||bottomHit;
+}
+
+/* START */
+
+function startGame(){
+ $("menu").style.display="none";
+ $("gameover").style.display="none";
+ $("pausePanel").style.display="none";
+
+ $("hud").style.display="flex";
+ $("pauseBtn").style.display="block";
+ $("pauseBtn").textContent="Ⅱ";
+
+ bird={
+  x:W*.28,
+  y:H*.43,
+  r:16
+ };
+
+ pipes=[];
+ coins=[];
+
+ score=0;
+ collected=0;
+ velocity=0;
+ gameSpeed=3.1;
+ spawnTimer=65;
+ gameTime=0;
+ lastTime=0;
+
+ running=true;
+ paused=false;
+ gameState="playing";
+
+ updateScore();
+ playSound(650,.12);
+
+ requestAnimationFrame(loop);
+}
+
+/* FLY */
+
+function flap(){
+ if(!running||paused)return;
+
+ velocity=-6.2;
+ playSound(520,.07,"triangle");
+}
+
+canvas.addEventListener("pointerdown",function(){
+ if(gameState==="playing"&&!paused){
+  flap();
+ }
+});
+
+window.addEventListener("keydown",function(e){
+ if(e.code==="Space"&&gameState==="playing"&&!paused){
+  e.preventDefault();
+  flap();
+ }
+});
+
+/* GAME OVER */
+
+function endGame(){
+ if(!running)return;
+
+ running=false;
+ paused=false;
+ gameState="over";
+
+ playSound(140,.35,"sawtooth");
+
+ if(score>bestScore){
+  bestScore=score;
+  save("skyBirdBest",bestScore);
+ }
+
+ $("finalScore").textContent="SCORE: "+score;
+ $("finalCoins").textContent="COINS: "+collected;
+ $("finalBest").textContent="BEST SCORE: "+bestScore;
+
+ $("pauseBtn").style.display="none";
+ $("hud").style.display="none";
+ $("gameover").style.display="flex";
+}
+
+/* PAUSE */
+
+function pauseGame(){
+ if(!running||paused)return;
+
+ paused=true;
+ $("pausePanel").style.display="flex";
+ $("pauseBtn").textContent="▶";
+}
+
+function resumeGame(){
+ if(!running||!paused)return;
+
+ paused=false;
+ $("pausePanel").style.display="none";
+ $("pauseBtn").textContent="Ⅱ";
+
+ lastTime=0;
+ requestAnimationFrame(loop);
+}
+
+/* MAIN MENU */
+
+function mainMenu(){
+ running=false;
+ paused=false;
+ gameState="menu";
+
+ $("pausePanel").style.display="none";
+ $("gameover").style.display="none";
+ $("hud").style.display="none";
+ $("pauseBtn").style.display="none";
+ $("menu").style.display="flex";
+
+ $("menuBest").textContent="BEST SCORE: "+bestScore;
+ $("menuCoins").textContent="TOTAL COINS: "+totalCoins;
+
+ drawBackground(gameTime);
+}
+
+/* GAME LOOP */
+
+function loop(timestamp){
+ if(!running||paused)return;
+
+ let dt=lastTime
+  ?Math.min((timestamp-lastTime)/16.67,2)
+  :1;
+
+ lastTime=timestamp;
+ gameTime+=dt;
+
+ drawBackground(gameTime);
+
+ // Bird physics
+ velocity+=.34*dt;
+ bird.y+=velocity*dt;
+
+ // Pipe timer
+ spawnTimer-=dt;
+
+ if(spawnTimer<=0){
+  addPipe();
+  spawnTimer=115;
+ }
+
+ // Pipes
+ for(const p of pipes){
+  p.x-=gameSpeed*dt;
+
+  drawPipe(p);
+
+  if(pipeCollision(p)){
+   endGame();
+   return;
+  }
+
+  // Score when passing pipe
+  if(!p.passed&&p.x+58<bird.x){
+   p.passed=true;
+   score++;
+   updateScore();
+   playSound(700,.08);
+  }
+ }
+
+ pipes=pipes.filter(p=>p.x>-85);
+
+ // Coins
+ for(const c of coins){
+  c.x-=gameSpeed*dt;
+
+  if(!c.taken){
+   const dx=bird.x-c.x;
+   const dy=bird.y-c.y;
+
+   // Generous collection range
+   if(dx*dx+dy*dy<48*48){
+    collectCoin(c);
+   }
+  }
+
+  if(!c.taken)drawCoin(c);
+ }
+
+ coins=coins.filter(c=>c.x>-35&&!c.taken);
+
+ // Draw bird
+ drawBird();
+
+ // Ceiling and ground collision
+ if(
+  bird.y-bird.r<0||
+  bird.y+bird.r>H-groundHeight
+ ){
+  endGame();
+  return;
+ }
+
+ requestAnimationFrame(loop);
+}
+
+/* BUTTONS */
+
+$("playBtn").addEventListener("click",startGame);
+$("againBtn").addEventListener("click",startGame);
+$("pauseRestartBtn").addEventListener("click",startGame);
+
+$("soundBtn").addEventListener("click",toggleSound);
+
+$("pauseBtn").addEventListener("click",function(){
+ if(paused)resumeGame();
+ else pauseGame();
+});
+
+$("resumeBtn").addEventListener("click",resumeGame);
+$("pauseMenuBtn").addEventListener("click",mainMenu);
+$("overMenuBtn").addEventListener("click",mainMenu);
+
+/* INITIAL SCREEN */
+
+mainMenu();
+
+</script>
+</body>
+</html>
