@@ -1,17 +1,29 @@
 {
-  "background_color": "#ffffff",
-  "dir": "auto",
-  "display": "standalone",
-  "name": "SKY BIRD",
-  "orientation": "any",
-  "scope": "/sky-bird/",
-  "short_name": "SKY BIRD",
-  "start_url": "/sky-bird/",
-  "theme_color": "#ffffff",
   "id": "/sky-bird/",
-  "description": "A fun and addictive bird flying game. Fly through pipes, collect coins, and beat your best score!",
+  "name": "SKY BIRD",
+  "short_name": "SKY BIRD",
+  "description": "A fun bird flying game. Fly through pipes, collect coins, and beat your best score!",
+  "start_url": "/sky-bird/",
+  "scope": "/sky-bird/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#071b35",
+  "theme_color": "#071b35",
   "lang": "en",
-  "categories": [
-    "games"
+  "dir": "ltr",
+  "categories": ["games"],
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
   ]
 }
