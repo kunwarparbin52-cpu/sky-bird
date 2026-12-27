@@ -6,7 +6,7 @@
   "orientation": "any",
   "scope": "/sky-bird/",
   "short_name": "SKY BIRD",
-  "start_url":  "/sky-bird/"
+  "start_url": "/sky-bird/",
   "theme_color": "#ffffff",
   "id": "/sky-bird/",
   "description": "A fun and addictive bird flying game. Fly through pipes, collect coins, and beat your best score!",
