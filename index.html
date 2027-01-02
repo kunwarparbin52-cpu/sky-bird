@@ -225,7 +225,7 @@ function startMusic(mode){
 
  // Gameplay music made extra slow and soft
  const tempo=mode==="menu"?1050:1900;
- const volume=mode==="menu"?.016:.010;
+ const volume=mode==="menu"?0.030:0.022;
 
  function tick(){
   if(!soundOn||!audioUnlocked)return;
