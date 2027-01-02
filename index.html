@@ -11,31 +11,24 @@
 *{box-sizing:border-box}
 html,body{
  margin:0;width:100%;height:100%;overflow:hidden;
- background:#071b35;
- font-family:Arial,Helvetica,sans-serif;
- touch-action:manipulation;
- user-select:none;
+ background:#071b35;font-family:Arial,Helvetica,sans-serif;
+ touch-action:manipulation;user-select:none;
 }
 #gameWrap{
- width:100%;height:100%;
- display:flex;align-items:center;justify-content:center;
+ width:100%;height:100%;display:flex;
+ align-items:center;justify-content:center;
  background:radial-gradient(circle at center,#173d68,#061426);
 }
 canvas{
- display:block;
- width:min(100vw,55.71vh);
- height:min(100vh,179.5vw);
- max-width:100%;
- max-height:100%;
- background:#7bdcff;
- box-shadow:0 0 35px #0009;
+ display:block;width:min(100vw,55.71vh);
+ height:min(100vh,179.5vw);max-width:100%;max-height:100%;
+ background:#7bdcff;box-shadow:0 0 35px #0009;
 }
 #hud{
  position:absolute;top:0;left:0;width:100%;
  display:none;justify-content:space-between;
- padding:14px 16px;color:white;
- font-weight:900;text-shadow:0 2px 5px #123;
- pointer-events:none;
+ padding:14px 16px;color:white;font-weight:900;
+ text-shadow:0 2px 5px #123;pointer-events:none;
 }
 .hudBox{
  background:#071b35a8;padding:8px 13px;
@@ -55,18 +48,15 @@ canvas{
 }
 .logo{
  font-size:39px;font-weight:1000;letter-spacing:2px;
- color:#ffe66d;
- text-shadow:0 4px 0 #b66b19,0 7px 12px #0008;
+ color:#ffe66d;text-shadow:0 4px 0 #b66b19,0 7px 12px #0008;
  margin:0 0 5px;
 }
 .subtitle{font-size:12px;letter-spacing:3px;color:#bfeaff;margin-bottom:22px}
 button{
- width:100%;border:0;border-radius:15px;
- padding:14px 12px;margin:7px 0;
- font-size:16px;font-weight:900;
+ width:100%;border:0;border-radius:15px;padding:14px 12px;
+ margin:7px 0;font-size:16px;font-weight:900;
  color:#17304a;background:linear-gradient(#fff39b,#ffc83d);
- box-shadow:0 5px 0 #b77b19,0 8px 14px #0004;
- cursor:pointer;
+ box-shadow:0 5px 0 #b77b19,0 8px 14px #0004;cursor:pointer;
 }
 button:active{transform:translateY(3px);box-shadow:0 2px 0 #b77b19}
 button.secondary{
@@ -77,15 +67,10 @@ button.green{
  color:#fff;background:linear-gradient(#46d98d,#15985a);
  box-shadow:0 5px 0 #087345,0 8px 14px #0004;
 }
-button.red{
- color:white;background:linear-gradient(#ff7777,#d83242);
- box-shadow:0 5px 0 #91202e,0 8px 14px #0004;
-}
 .smallText{font-size:13px;color:#c9e9ff;line-height:1.6}
 #gameTitle{font-size:27px;font-weight:1000;color:#ffe66d;margin:0 0 8px}
 #countdown{font-size:40px;font-weight:1000;color:#ffe66d;margin:5px}
 #gameOverPanel,#pausePanel{display:none}
-#soundBtn{margin-top:12px}
 #message{min-height:18px;color:#ffe99b;font-size:12px;margin-top:5px}
 </style>
 </head>
@@ -135,50 +120,28 @@ button.red{
 <script>
 const canvas=document.getElementById("game");
 const ctx=canvas.getContext("2d");
-
 const W=390,H=700;
 const $=id=>document.getElementById(id);
 
-let state="menu";
-let score=0;
-let coins=0;
+let state="menu",score=0,coins=0;
 let totalCoins=Number(localStorage.getItem("skyBirdTotalCoins")||0);
 let best=Number(localStorage.getItem("skyBirdBest")||0);
-let soundOn=true;
+let soundOn=true,audio=null,audioUnlocked=false;
 let bird={x:100,y:330,vy:0,r:17,rotation:0};
-let pipes=[];
-let particles=[];
-let clouds=[];
-let stars=[];
-let frame=0;
-let pipeTimer=0;
-let gameSpeed=2.7;
-let gap=174;
-let extraLifeUsed=false;
-let countdownTimer=null;
-let countdownValue=3;
-let musicTimer=null;
-let musicStep=0;
-let audio=null;
-let audioUnlocked=false;
-let adInProgress=false;
+let pipes=[],particles=[],clouds=[],frame=0,pipeTimer=0;
+let gameSpeed=2.7,gap=174,extraLifeUsed=false;
+let countdownTimer=null,countdownValue=3;
+let musicTimer=null,adInProgress=false;
 
 $("best").textContent=best;
 $("coins").textContent=totalCoins;
 
 for(let i=0;i<9;i++){
- clouds.push({
-  x:Math.random()*W,y:40+Math.random()*330,
-  s:.55+Math.random()*.9,speed:.25+Math.random()*.35
- });
-}
-for(let i=0;i<45;i++){
- stars.push({x:Math.random()*W,y:Math.random()*H,
-  r:Math.random()*1.5+.3,a:Math.random()*.5+.3});
+ clouds.push({x:Math.random()*W,y:40+Math.random()*330,
+ s:.55+Math.random()*.9,speed:.25+Math.random()*.35});
 }
 
-/* ---------------- AUDIO AND MUSIC ---------------- */
-
+/* AUDIO */
 function getAudio(){
  if(!audio){
   const AC=window.AudioContext||window.webkitAudioContext;
@@ -189,15 +152,14 @@ function getAudio(){
  return audio;
 }
 
-function playTone(freq,duration=.12,type="sine",volume=.06){
+function playTone(freq,duration=.2,type="sine",volume=.018){
  if(!soundOn||!audioUnlocked)return;
- const a=getAudio();
- if(!a)return;
- const osc=a.createOscillator();
- const gain=a.createGain();
+ const a=getAudio();if(!a)return;
+ const osc=a.createOscillator(),gain=a.createGain();
  osc.type=type;
  osc.frequency.setValueAtTime(freq,a.currentTime);
- gain.gain.setValueAtTime(volume,a.currentTime);
+ gain.gain.setValueAtTime(.001,a.currentTime);
+ gain.gain.linearRampToValueAtTime(volume,a.currentTime+.04);
  gain.gain.exponentialRampToValueAtTime(.001,a.currentTime+duration);
  osc.connect(gain);gain.connect(a.destination);
  osc.start();osc.stop(a.currentTime+duration);
@@ -205,54 +167,52 @@ function playTone(freq,duration=.12,type="sine",volume=.06){
 
 function playSound(kind){
  if(!soundOn)return;
- if(kind==="flap"){
-  playTone(440,.08,"triangle",.045);
- }else if(kind==="coin"){
-  playTone(880,.10,"sine",.07);
-  setTimeout(()=>playTone(1175,.13,"sine",.05),65);
- }else if(kind==="hit"){
-  playTone(120,.28,"sawtooth",.08);
- }else if(kind==="score"){
-  playTone(660,.09,"sine",.05);
+ if(kind==="flap")playTone(390,.12,"sine",.018);
+ if(kind==="coin"){
+  playTone(740,.2,"sine",.025);
+  setTimeout(()=>playTone(920,.22,"sine",.018),130);
  }
+ if(kind==="hit")playTone(160,.35,"sine",.025);
+ if(kind==="score")playTone(560,.18,"sine",.018);
 }
 
+/* Separate slow music melodies */
 const menuMelody=[
- [261.6,329.6,392,329.6],
- [293.7,349.2,440,349.2],
- [261.6,329.6,392,523.3],
- [392,349.2,329.6,293.7]
+ [261.6,329.6,392],
+ [293.7,349.2,440],
+ [261.6,329.6,392],
+ [220,293.7,349.2]
 ];
+
 const gameMelody=[
- [523.3,659.3,783.9,659.3],
- [587.3,698.5,880,698.5],
- [659.3,783.9,987.8,880],
- [523.3,659.3,880,783.9]
+ [329.6,392,440],
+ [293.7,349.2,392],
+ [261.6,329.6,392],
+ [293.7,349.2,440]
 ];
 
 function stopMusic(){
  if(musicTimer){clearInterval(musicTimer);musicTimer=null;}
- musicStep=0;
 }
 
 function startMusic(mode){
  stopMusic();
  if(!soundOn||!audioUnlocked||state==="paused"||state==="over")return;
+
  const melody=mode==="menu"?menuMelody:gameMelody;
  let step=0;
- const tempo=mode==="menu"?650:245;
+
+ // Both tracks are deliberately slow and quiet.
+ const tempo=mode==="menu"?1050:1150;
+ const volume=mode==="menu"?.014:.010;
 
  function tick(){
   if(!soundOn||!audioUnlocked)return;
-  const row=melody[Math.floor(step/4)%melody.length];
-  const note=row[step%4];
-  if(mode==="menu"){
-   playTone(note,.48,"sine",.025);
-   playTone(note/2,.5,"triangle",.018);
-  }else{
-   playTone(note,.16,"triangle",.035);
-   if(step%2===0)playTone(note/2,.18,"sawtooth",.012);
-  }
+  const row=melody[Math.floor(step/3)%melody.length];
+  const note=row[step%3];
+
+  playTone(note,.85,"sine",volume);
+  if(step%3===0)playTone(note/2,1.1,"triangle",volume*.45);
   step++;
  }
  tick();
@@ -273,60 +233,43 @@ function unlockAudio(){
  updateMusic();
 }
 
+document.addEventListener("pointerdown",unlockAudio,{once:true});
+
 function toggleSound(){
  soundOn=!soundOn;
  $("soundBtn").textContent=soundOn?"🔊 SOUND: ON":"🔇 SOUND: OFF";
  if(!soundOn)stopMusic();
- else{
-  unlockAudio();
-  updateMusic();
- }
+ else{unlockAudio();updateMusic();}
 }
 
-document.addEventListener("pointerdown",unlockAudio,{once:true});
-
-/* ---------------- SCENE DRAWING ---------------- */
-
-function roundedRect(x,y,w,h,r){
- ctx.beginPath();
- ctx.roundRect(x,y,w,h,r);
-}
-
+/* BACKGROUND */
 function drawBackground(){
  const sky=ctx.createLinearGradient(0,0,0,H);
  sky.addColorStop(0,"#35bdf2");
  sky.addColorStop(.55,"#9beaff");
  sky.addColorStop(1,"#e5faff");
- ctx.fillStyle=sky;
- ctx.fillRect(0,0,W,H);
+ ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
 
- // Sun
  const sun=ctx.createRadialGradient(305,105,8,305,105,65);
  sun.addColorStop(0,"#fffbd0");
  sun.addColorStop(.45,"#fff3a0");
  sun.addColorStop(1,"#fff3a000");
- ctx.fillStyle=sun;
- ctx.fillRect(230,30,150,150);
+ ctx.fillStyle=sun;ctx.fillRect(230,30,150,150);
  ctx.fillStyle="#fff5b2";
  ctx.beginPath();ctx.arc(305,105,29,0,Math.PI*2);ctx.fill();
 
- // distant hills
  ctx.fillStyle="#a0dfb0";
- ctx.beginPath();
- ctx.moveTo(0,445);
- for(let x=0;x<=W;x+=45){
+ ctx.beginPath();ctx.moveTo(0,445);
+ for(let x=0;x<=W;x+=45)
   ctx.quadraticCurveTo(x+20,385+Math.sin(x*.03)*28,x+45,445);
- }
  ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
 
  ctx.fillStyle="#65c58c";
  ctx.beginPath();ctx.moveTo(0,490);
- for(let x=0;x<=W;x+=35){
+ for(let x=0;x<=W;x+=35)
   ctx.quadraticCurveTo(x+15,435+Math.sin(x*.04)*25,x+35,490);
- }
  ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
 
- // clouds
  clouds.forEach(c=>{
   ctx.save();ctx.translate(c.x,c.y);ctx.scale(c.s,c.s);
   ctx.fillStyle="#ffffffd9";
@@ -335,32 +278,28 @@ function drawBackground(){
   ctx.arc(20,-5,23,0,Math.PI*2);
   ctx.arc(44,5,17,0,Math.PI*2);
   ctx.arc(22,12,22,0,Math.PI*2);
-  ctx.fill();
-  ctx.restore();
+  ctx.fill();ctx.restore();
   if(state==="playing"){
    c.x-=c.speed;
    if(c.x<-70){c.x=W+30;c.y=35+Math.random()*320;}
   }
  });
 
- // foreground grass
- ctx.fillStyle="#42ad64";
- ctx.fillRect(0,625,W,75);
+ ctx.fillStyle="#42ad64";ctx.fillRect(0,625,W,75);
  ctx.fillStyle="#2b9854";
  for(let x=0;x<W;x+=12){
   ctx.beginPath();ctx.moveTo(x,625);
   ctx.lineTo(x+5,610-Math.sin(x)*4);
   ctx.lineTo(x+10,625);ctx.fill();
  }
- ctx.fillStyle="#d5b76e";
- ctx.fillRect(0,645,W,55);
+ ctx.fillStyle="#d5b76e";ctx.fillRect(0,645,W,55);
  ctx.fillStyle="#b79a59";
  for(let x=0;x<W;x+=26){
-  ctx.fillRect(x,656,12,2);
-  ctx.fillRect(x+12,680,7,2);
+  ctx.fillRect(x,656,12,2);ctx.fillRect(x+12,680,7,2);
  }
 }
 
+/* PIPE GRAPHICS */
 function drawPipe(p){
  const grad=ctx.createLinearGradient(p.x,0,p.x+p.w,0);
  grad.addColorStop(0,"#08723f");
@@ -370,48 +309,29 @@ function drawPipe(p){
  grad.addColorStop(1,"#075d38");
 
  function body(x,y,w,h){
-  ctx.fillStyle=grad;
-  ctx.fillRect(x,y,w,h);
-  ctx.fillStyle="#ffffff42";
-  ctx.fillRect(x+8,y,7,h);
-  ctx.fillStyle="#004b2d55";
-  ctx.fillRect(x+w-9,y,9,h);
-  ctx.strokeStyle="#075b37";
-  ctx.lineWidth=3;
+  ctx.fillStyle=grad;ctx.fillRect(x,y,w,h);
+  ctx.fillStyle="#ffffff42";ctx.fillRect(x+8,y,7,h);
+  ctx.fillStyle="#004b2d55";ctx.fillRect(x+w-9,y,9,h);
+  ctx.strokeStyle="#075b37";ctx.lineWidth=3;
   ctx.strokeRect(x+1,y+1,w-2,h-2);
   ctx.fillStyle="#ffffff25";
   for(let yy=y+18;yy<y+h;yy+=28)ctx.fillRect(x+18,yy,5,9);
  }
-
- // upper pipe
  body(p.x,0,p.w,p.top);
  body(p.x-6,p.top-23,p.w+12,23);
- ctx.fillStyle="#8cf7a5";
- ctx.fillRect(p.x-4,p.top-21,8,4);
+ ctx.fillStyle="#8cf7a5";ctx.fillRect(p.x-4,p.top-21,8,4);
 
- // lower pipe
  body(p.x,p.bottom,p.w,H-p.bottom);
  body(p.x-6,p.bottom,p.w+12,23);
- ctx.fillStyle="#8cf7a5";
- ctx.fillRect(p.x-4,p.bottom+2,8,4);
+ ctx.fillStyle="#8cf7a5";ctx.fillRect(p.x-4,p.bottom+2,8,4);
 }
 
+/* BIRD */
 function drawBird(){
- ctx.save();
- ctx.translate(bird.x,bird.y);
- ctx.rotate(bird.rotation);
-
- // tail
- ctx.fillStyle="#f18a24";
- ctx.beginPath();
- ctx.moveTo(-14,0);ctx.lineTo(-29,-9);ctx.lineTo(-25,5);
- ctx.lineTo(-31,12);ctx.lineTo(-12,10);ctx.fill();
-
- // body shadow
+ ctx.save();ctx.translate(bird.x,bird.y);ctx.rotate(bird.rotation);
  ctx.fillStyle="#9c5b16";
  ctx.beginPath();ctx.ellipse(0,2,21,16,0,0,Math.PI*2);ctx.fill();
 
- // body gradient
  const body=ctx.createLinearGradient(-12,-18,12,19);
  body.addColorStop(0,"#fff58a");
  body.addColorStop(.45,"#ffc83f");
@@ -419,33 +339,23 @@ function drawBird(){
  ctx.fillStyle=body;
  ctx.beginPath();ctx.ellipse(0,0,20,16,0,0,Math.PI*2);ctx.fill();
 
- // wing
  ctx.fillStyle="#e78a21";
- ctx.beginPath();
- ctx.ellipse(-5,5,12,8,Math.sin(frame*.2)*.35,0,Math.PI*2);
- ctx.fill();
- ctx.strokeStyle="#fff2a0";ctx.lineWidth=2;
- ctx.beginPath();ctx.moveTo(-12,5);ctx.quadraticCurveTo(-3,-1,4,5);ctx.stroke();
+ ctx.beginPath();ctx.ellipse(-5,5,12,8,Math.sin(frame*.2)*.35,0,Math.PI*2);ctx.fill();
 
- // face
  ctx.fillStyle="#fff";
  ctx.beginPath();ctx.arc(10,-7,7,0,Math.PI*2);ctx.fill();
  ctx.fillStyle="#142b43";
  ctx.beginPath();ctx.arc(12,-7,3,0,Math.PI*2);ctx.fill();
- ctx.fillStyle="#fff";
- ctx.beginPath();ctx.arc(13,-8,1.2,0,Math.PI*2);ctx.fill();
 
- // beak
  ctx.fillStyle="#ff7137";
  ctx.beginPath();ctx.moveTo(17,-1);ctx.lineTo(29,3);ctx.lineTo(17,7);ctx.closePath();ctx.fill();
- ctx.strokeStyle="#b84a21";ctx.lineWidth=1;ctx.stroke();
 
- // shine
  ctx.fillStyle="#ffffff88";
  ctx.beginPath();ctx.ellipse(-5,-10,7,3,-.3,0,Math.PI*2);ctx.fill();
  ctx.restore();
 }
 
+/* COINS AND PARTICLES */
 function drawCoin(c){
  const pulse=1+Math.sin(frame*.12+c.x)*.08;
  ctx.save();ctx.translate(c.x,c.y);ctx.scale(pulse,1);
@@ -456,9 +366,8 @@ function drawCoin(c){
  ctx.fillStyle=g;
  ctx.beginPath();ctx.arc(0,0,12,0,Math.PI*2);ctx.fill();
  ctx.strokeStyle="#fff4a1";ctx.lineWidth=2;ctx.stroke();
- ctx.fillStyle="#fff7c4";
- ctx.font="bold 15px Arial";ctx.textAlign="center";ctx.textBaseline="middle";
- ctx.fillText("$",0,1);
+ ctx.fillStyle="#fff7c4";ctx.font="bold 15px Arial";
+ ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("$",0,1);
  ctx.restore();
 }
 
@@ -473,8 +382,7 @@ function drawParticles(){
 
 function burst(x,y,color){
  for(let i=0;i<13;i++){
-  const a=Math.random()*Math.PI*2;
-  const speed=1+Math.random()*3;
+  const a=Math.random()*Math.PI*2,speed=1+Math.random()*3;
   particles.push({
    x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
    life:25+Math.random()*10,size:2+Math.random()*3,color
@@ -482,19 +390,16 @@ function burst(x,y,color){
  }
 }
 
-/* ---------------- GAMEPLAY ---------------- */
-
+/* GAME */
 function resetGame(){
  score=0;coins=0;bird.y=330;bird.vy=0;bird.rotation=0;
  pipes=[];particles=[];frame=0;pipeTimer=0;
  gameSpeed=2.7;gap=174;extraLifeUsed=false;
- $("score").textContent=score;
- $("coins").textContent=totalCoins;
+ $("score").textContent=0;$("coins").textContent=totalCoins;
 }
 
 function startGame(){
- clearCountdown();
- resetGame();
+ clearCountdown();resetGame();
  state="playing";
  $("overlay").style.display="none";
  $("hud").style.display="flex";
@@ -503,21 +408,17 @@ function startGame(){
 
 function flap(){
  if(state!=="playing")return;
- bird.vy=-5.6;
- playSound("flap");
+ bird.vy=-5.6;playSound("flap");
 }
 
 function addPipe(){
  const top=125+Math.random()*260;
- const p={x:W+10,w:66,top:top,bottom:top+gap,passed:false,coinTaken:false};
- pipes.push(p);
+ pipes.push({x:W+10,w:66,top,bottom:top+gap,passed:false,coinTaken:false});
 }
 
 function gameOver(){
  if(state!=="playing")return;
- state="over";
- playSound("hit");
- stopMusic();
+ state="over";playSound("hit");stopMusic();
  $("hud").style.display="none";
  $("overlay").style.display="flex";
  $("menuPanel").style.display="none";
@@ -527,7 +428,6 @@ function gameOver(){
  $("watchAdBtn").style.display="block";
  $("newGameBtn").style.display="none";
  $("message").textContent="";
- updateMusic();
 
  if(!extraLifeUsed){
   countdownValue=3;
@@ -538,6 +438,10 @@ function gameOver(){
   $("watchAdBtn").style.display="none";
   $("newGameBtn").style.display="block";
  }
+}
+
+function clearCountdown(){
+ if(countdownTimer){clearInterval(countdownTimer);countdownTimer=null;}
 }
 
 function startCountdown(){
@@ -554,10 +458,6 @@ function startCountdown(){
  },1000);
 }
 
-function clearCountdown(){
- if(countdownTimer){clearInterval(countdownTimer);countdownTimer=null;}
-}
-
 function showNewGame(){
  clearCountdown();
  $("watchAdBtn").style.display="none";
@@ -567,38 +467,31 @@ function showNewGame(){
 
 function watchAd(){
  if(state!=="over"||extraLifeUsed||adInProgress)return;
- clearCountdown();
- adInProgress=true;
+ clearCountdown();adInProgress=true;
  $("watchAdBtn").disabled=true;
  $("message").textContent="Loading rewarded ad...";
 
- // Connect your real rewarded-ad SDK here.
- // This callback must return true only after the full ad is completed.
  if(typeof window.skyBirdShowRewardedAd==="function"){
   Promise.resolve(window.skyBirdShowRewardedAd()).then(completed=>{
-   adInProgress=false;
-   $("watchAdBtn").disabled=false;
+   adInProgress=false;$("watchAdBtn").disabled=false;
    if(completed===true){
     extraLifeUsed=true;
     $("overlay").style.display="none";
     $("hud").style.display="flex";
-    state="playing";
-    bird.y=330;bird.vy=0;
+    state="playing";bird.y=330;bird.vy=0;
     pipes=pipes.filter(p=>p.x+p.w>bird.x);
     updateMusic();
    }else{
-    $("message").textContent="Ad not completed. Try a new game.";
+    $("message").textContent="Ad not completed.";
     showNewGame();
    }
   }).catch(()=>{
-   adInProgress=false;
-   $("watchAdBtn").disabled=false;
+   adInProgress=false;$("watchAdBtn").disabled=false;
    $("message").textContent="Ad unavailable.";
    showNewGame();
   });
  }else{
-  adInProgress=false;
-  $("watchAdBtn").disabled=false;
+  adInProgress=false;$("watchAdBtn").disabled=false;
   $("message").textContent="Rewarded ad is not connected yet.";
   showNewGame();
  }
@@ -606,8 +499,7 @@ function watchAd(){
 
 function pauseGame(){
  if(state!=="playing")return;
- state="paused";
- stopMusic();
+ state="paused";stopMusic();
  $("overlay").style.display="flex";
  $("menuPanel").style.display="none";
  $("gameOverPanel").style.display="none";
@@ -616,16 +508,12 @@ function pauseGame(){
 
 function resumeGame(){
  if(state!=="paused")return;
- state="playing";
- $("overlay").style.display="none";
+ state="playing";$("overlay").style.display="none";
  updateMusic();
 }
 
 function mainMenu(){
- clearCountdown();
- adInProgress=false;
- state="menu";
- stopMusic();
+ clearCountdown();adInProgress=false;state="menu";stopMusic();
  $("hud").style.display="none";
  $("overlay").style.display="flex";
  $("menuPanel").style.display="block";
@@ -637,10 +525,7 @@ function mainMenu(){
 
 function updateGame(){
  if(state!=="playing")return;
-
- frame++;
- bird.vy+=.29;
- bird.y+=bird.vy;
+ frame++;bird.vy+=.29;bird.y+=bird.vy;
  bird.rotation=Math.min(.75,Math.max(-.5,bird.vy*.08));
 
  pipeTimer++;
@@ -651,27 +536,21 @@ function updateGame(){
 
   if(!p.passed&&p.x+p.w<bird.x){
    p.passed=true;score++;
-   $("score").textContent=score;
-   playSound("score");
+   $("score").textContent=score;playSound("score");
    if(score>best){
-    best=score;
-    localStorage.setItem("skyBirdBest",best);
+    best=score;localStorage.setItem("skyBirdBest",best);
     $("best").textContent=best;
    }
    if(score%5===0)gameSpeed=Math.min(3.8,gameSpeed+.12);
   }
 
-  // coin placed inside the pipe gap
   if(!p.coinTaken){
-   const cx=p.x+p.w/2;
-   const cy=p.top+gap/2;
+   const cx=p.x+p.w/2,cy=p.top+gap/2;
    if(Math.abs(bird.x-cx)<24&&Math.abs(bird.y-cy)<24){
-    p.coinTaken=true;
-    coins++;totalCoins++;
+    p.coinTaken=true;coins++;totalCoins++;
     localStorage.setItem("skyBirdTotalCoins",totalCoins);
     $("coins").textContent=totalCoins;
-    playSound("coin");
-    burst(cx,cy,"#ffe35b");
+    playSound("coin");burst(cx,cy,"#ffe35b");
    }
   }
 
@@ -682,7 +561,6 @@ function updateGame(){
  });
 
  pipes=pipes.filter(p=>p.x+p.w>-20);
-
  particles.forEach(p=>{
   p.x+=p.vx;p.y+=p.vy;p.vy+=.08;p.life--;
  });
@@ -691,8 +569,7 @@ function updateGame(){
  if(bird.y-bird.r<0||bird.y+bird.r>625)gameOver();
 }
 
-/* ---------------- RENDER LOOP ---------------- */
-
+/* DRAW LOOP */
 function draw(){
  ctx.clearRect(0,0,W,H);
  drawBackground();
@@ -700,34 +577,26 @@ function draw(){
  if(state==="playing"||state==="paused"||state==="over"){
   pipes.forEach(drawPipe);
   pipes.forEach(p=>{
-   if(!p.coinTaken){
-    drawCoin({x:p.x+p.w/2,y:p.top+gap/2});
-   }
+   if(!p.coinTaken)drawCoin({x:p.x+p.w/2,y:p.top+gap/2});
   });
-  drawParticles();
-  drawBird();
+  drawParticles();drawBird();
  }else{
-  // menu bird animation
   bird.y=330+Math.sin(frame*.045)*12;
   bird.rotation=Math.sin(frame*.045)*.08;
-  drawBird();
-  frame++;
+  drawBird();frame++;
  }
 
  if(state==="playing"){
-  // pause button
   ctx.fillStyle="#092b4bb8";
-  roundedRect(320,15,54,42,12);ctx.fill();
+  ctx.beginPath();ctx.roundRect(320,15,54,42,12);ctx.fill();
   ctx.fillStyle="#fff";
   ctx.fillRect(337,26,5,19);ctx.fillRect(350,26,5,19);
  }
-
  if(state==="playing")updateGame();
  requestAnimationFrame(draw);
 }
 
-/* ---------------- BUTTONS ---------------- */
-
+/* BUTTONS */
 $("playBtn").addEventListener("click",startGame);
 $("soundBtn").addEventListener("click",toggleSound);
 $("resumeBtn").addEventListener("click",resumeGame);
@@ -741,7 +610,6 @@ canvas.addEventListener("pointerdown",e=>{
   const rect=canvas.getBoundingClientRect();
   const x=(e.clientX-rect.left)*W/rect.width;
   const y=(e.clientY-rect.top)*H/rect.height;
-
   if(x>310&&y<75){pauseGame();return;}
   flap();
  }
