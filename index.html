@@ -146,33 +146,174 @@ let gameOverTimer=null,gameOverSeconds=3,adPending=false;
 
 const groundHeight=42;
 
-/* SOUND */
+/* SOUND AND MUSIC */
 
 let soundOn=true,audio=null;
+let musicTimer=null;
+let musicMode=null;
+let musicIndex=0;
+
+function getAudio(){
+ try{
+  audio=audio||new(window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==="suspended")audio.resume();
+  return audio;
+ }catch(e){
+  return null;
+ }
+}
 
 function playSound(freq,duration=.12,type="sine"){
  if(!soundOn)return;
  try{
-  audio=audio||new(window.AudioContext||window.webkitAudioContext)();
-  if(audio.state==="suspended")audio.resume();
-  const oscillator=audio.createOscillator();
-  const gain=audio.createGain();
+  const ac=getAudio();
+  if(!ac)return;
+
+  const oscillator=ac.createOscillator();
+  const gain=ac.createGain();
+
   oscillator.type=type;
   oscillator.frequency.value=freq;
-  gain.gain.setValueAtTime(.07,audio.currentTime);
-  gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);
+
+  gain.gain.setValueAtTime(.07,ac.currentTime);
+  gain.gain.exponentialRampToValueAtTime(.001,ac.currentTime+duration);
+
   oscillator.connect(gain);
-  gain.connect(audio.destination);
+  gain.connect(ac.destination);
+
   oscillator.start();
-  oscillator.stop(audio.currentTime+duration);
+  oscillator.stop(ac.currentTime+duration);
  }catch(e){}
+}
+
+/* TWO ORIGINAL BACKGROUND MUSIC TRACKS */
+
+const menuMelody=[
+ 523.25,659.25,783.99,659.25,
+ 587.33,698.46,880.00,698.46,
+ 523.25,659.25,783.99,1046.50,
+ 880.00,783.99,659.25,587.33
+];
+
+const gameMelody=[
+ 659.25,783.99,987.77,783.99,
+ 698.46,880.00,1046.50,880.00,
+ 783.99,987.77,1174.66,987.77,
+ 880.00,1046.50,987.77,783.99
+];
+
+function playMusicNote(freq,duration,volume,type){
+ const ac=getAudio();
+ if(!ac||!soundOn)return;
+
+ try{
+  const oscillator=ac.createOscillator();
+  const gain=ac.createGain();
+
+  oscillator.type=type||"triangle";
+  oscillator.frequency.setValueAtTime(freq,ac.currentTime);
+
+  gain.gain.setValueAtTime(.001,ac.currentTime);
+  gain.gain.linearRampToValueAtTime(volume,ac.currentTime+.025);
+  gain.gain.exponentialRampToValueAtTime(
+   .001,ac.currentTime+duration
+  );
+
+  oscillator.connect(gain);
+  gain.connect(ac.destination);
+
+  oscillator.start(ac.currentTime);
+  oscillator.stop(ac.currentTime+duration+.02);
+ }catch(e){}
+}
+
+function musicStep(){
+ if(!soundOn||!musicMode)return;
+
+ const melody=musicMode==="menu"?menuMelody:gameMelody;
+ const note=melody[musicIndex%melody.length];
+
+ const duration=musicMode==="menu"?.32:.20;
+ const volume=musicMode==="menu"?.035:.045;
+
+ playMusicNote(note,duration,volume,"triangle");
+
+ // Soft bass notes
+ if(musicIndex%4===0){
+  playMusicNote(note/2,duration*2,volume*.65,"sine");
+ }
+
+ musicIndex++;
+}
+
+function stopMusic(){
+ if(musicTimer!==null){
+  clearInterval(musicTimer);
+  musicTimer=null;
+ }
+ musicMode=null;
+}
+
+function startMusic(mode){
+ if(!soundOn){
+  stopMusic();
+  return;
+ }
+
+ if(musicMode===mode&&musicTimer!==null)return;
+
+ stopMusic();
+
+ const ac=getAudio();
+ if(!ac)return;
+
+ musicMode=mode;
+ musicIndex=0;
+
+ musicStep();
+
+ musicTimer=setInterval(function(){
+  if(!soundOn||musicMode!==mode){
+   stopMusic();
+   return;
+  }
+  musicStep();
+ },mode==="menu"?300:220);
+}
+
+function updateMusicForState(){
+ if(!soundOn){
+  stopMusic();
+  return;
+ }
+
+ if(gameState==="menu"){
+  startMusic("menu");
+ }else if(gameState==="playing"&&!paused){
+  startMusic("game");
+ }else{
+  stopMusic();
+ }
 }
 
 function toggleSound(){
  soundOn=!soundOn;
  $("soundBtn").textContent="SOUND: "+(soundOn?"ON":"OFF");
- if(soundOn)playSound(650);
+
+ if(soundOn){
+  updateMusicForState();
+  playSound(650);
+ }else{
+  stopMusic();
+ }
 }
+
+/* Start menu music after the user's first touch/click */
+document.addEventListener("pointerdown",function(){
+ if(gameState==="menu"&&soundOn){
+  startMusic("menu");
+ }
+});
 
 /* BACKGROUND */
 
@@ -386,6 +527,7 @@ function startGameOverTimer(){
 
 function startGame(){
  stopGameOverTimer();
+ stopMusic();
 
  $("menu").hidden=true;
  $("gameover").hidden=true;
@@ -409,6 +551,8 @@ function startGame(){
 
  updateScore();
  playSound(650,.12);
+ startMusic("game");
+
  requestAnimationFrame(loop);
 }
 
@@ -440,6 +584,7 @@ function endGame(){
  gameState="over";
  adPending=false;
 
+ stopMusic();
  playSound(140,.35,"sawtooth");
 
  if(score>bestScore){
@@ -505,6 +650,7 @@ function extraLife(){
    lastTime=0;
 
    updateScore();
+   startMusic("game");
    requestAnimationFrame(loop);
   });
  }catch(e){
@@ -518,6 +664,7 @@ function extraLife(){
 function pauseGame(){
  if(!running||paused)return;
  paused=true;
+ stopMusic();
  $("pausePanel").hidden=false;
  $("pauseBtn").textContent="▶";
 }
@@ -527,6 +674,7 @@ function resumeGame(){
  paused=false;
  $("pausePanel").hidden=true;
  $("pauseBtn").textContent="Ⅱ";
+ startMusic("game");
  lastTime=0;
  requestAnimationFrame(loop);
 }
@@ -535,6 +683,8 @@ function resumeGame(){
 
 function mainMenu(){
  stopGameOverTimer();
+ stopMusic();
+
  running=false;
  paused=false;
  adPending=false;
