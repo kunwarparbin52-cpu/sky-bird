@@ -97,9 +97,7 @@ p{margin:8px;color:#e2f5ff}
  <h2 id="finalScore">SCORE: 0</h2>
  <p id="finalCoins">COINS: 0</p>
  <p id="finalBest">BEST SCORE: 0</p>
-
  <div id="gameOverCountdown">3</div>
-
  <button id="extraLifeBtn">WATCH AD • EXTRA LIFE</button>
  <button id="newGameBtn" hidden>NEW GAME</button>
  <button id="overMenuBtn">MAIN MENU</button>
@@ -146,25 +144,40 @@ let gameOverTimer=null,gameOverSeconds=3,adPending=false;
 
 const groundHeight=42;
 
-/* SOUND AND MUSIC */
+/* SOUND AND ORIGINAL BACKGROUND MUSIC */
 
-let soundOn=true,audio=null;
+let soundOn=true;
+let audio=null;
+let audioUnlocked=false;
+
 let musicTimer=null;
 let musicMode=null;
 let musicIndex=0;
+let musicGain=null;
+
+/* Create or resume audio */
 
 function getAudio(){
  try{
-  audio=audio||new(window.AudioContext||window.webkitAudioContext)();
-  if(audio.state==="suspended")audio.resume();
+  if(!audio){
+   audio=new(window.AudioContext||window.webkitAudioContext)();
+  }
+
+  if(audio.state==="suspended"){
+   audio.resume().catch(()=>{});
+  }
+
   return audio;
  }catch(e){
   return null;
  }
 }
 
+/* Sound effects */
+
 function playSound(freq,duration=.12,type="sine"){
  if(!soundOn)return;
+
  try{
   const ac=getAudio();
   if(!ac)return;
@@ -176,7 +189,9 @@ function playSound(freq,duration=.12,type="sine"){
   oscillator.frequency.value=freq;
 
   gain.gain.setValueAtTime(.07,ac.currentTime);
-  gain.gain.exponentialRampToValueAtTime(.001,ac.currentTime+duration);
+  gain.gain.exponentialRampToValueAtTime(
+   .001,ac.currentTime+duration
+  );
 
   oscillator.connect(gain);
   gain.connect(ac.destination);
@@ -186,89 +201,129 @@ function playSound(freq,duration=.12,type="sine"){
  }catch(e){}
 }
 
-/* TWO ORIGINAL BACKGROUND MUSIC TRACKS */
+/* MENU MUSIC: calm and cheerful melody */
 
-const menuMelody=[
- 523.25,659.25,783.99,659.25,
- 587.33,698.46,880.00,698.46,
- 523.25,659.25,783.99,1046.50,
- 880.00,783.99,659.25,587.33
+const menuNotes=[
+  [523.25,659.25,783.99],
+  [587.33,698.46,880.00],
+  [659.25,783.99,987.77],
+  [587.33,698.46,880.00],
+  [523.25,659.25,783.99],
+  [493.88,587.33,739.99],
+  [440.00,523.25,659.25],
+  [493.88,587.33,739.99]
 ];
 
-const gameMelody=[
- 659.25,783.99,987.77,783.99,
- 698.46,880.00,1046.50,880.00,
- 783.99,987.77,1174.66,987.77,
- 880.00,1046.50,987.77,783.99
+/* GAME MUSIC: energetic melody */
+
+const gameNotes=[
+ [659.25,783.99,987.77],
+ [783.99,987.77,1174.66],
+ [880.00,1046.50,1318.51],
+ [783.99,987.77,1174.66],
+ [659.25,783.99,987.77],
+ [880.00,1046.50,1318.51],
+ [987.77,1174.66,1567.98],
+ [880.00,1046.50,1318.51]
 ];
 
-function playMusicNote(freq,duration,volume,type){
+/* Music note generator */
+
+function makeMusicNote(freq,start,duration,volume,type){
  const ac=getAudio();
- if(!ac||!soundOn)return;
+ if(!ac||!musicGain)return;
 
- try{
-  const oscillator=ac.createOscillator();
-  const gain=ac.createGain();
+ const oscillator=ac.createOscillator();
+ const envelope=ac.createGain();
 
-  oscillator.type=type||"triangle";
-  oscillator.frequency.setValueAtTime(freq,ac.currentTime);
+ oscillator.type=type;
+ oscillator.frequency.setValueAtTime(freq,start);
 
-  gain.gain.setValueAtTime(.001,ac.currentTime);
-  gain.gain.linearRampToValueAtTime(volume,ac.currentTime+.025);
-  gain.gain.exponentialRampToValueAtTime(
-   .001,ac.currentTime+duration
-  );
+ envelope.gain.setValueAtTime(.001,start);
+ envelope.gain.linearRampToValueAtTime(
+  volume,start+.035
+ );
+ envelope.gain.exponentialRampToValueAtTime(
+  .001,start+duration
+ );
 
-  oscillator.connect(gain);
-  gain.connect(ac.destination);
+ oscillator.connect(envelope);
+ envelope.connect(musicGain);
 
-  oscillator.start(ac.currentTime);
-  oscillator.stop(ac.currentTime+duration+.02);
- }catch(e){}
+ oscillator.start(start);
+ oscillator.stop(start+duration+.03);
 }
 
+/* Play one music section */
+
 function musicStep(){
- if(!soundOn||!musicMode)return;
+ if(!soundOn||!musicMode||!audio)return;
 
- const melody=musicMode==="menu"?menuMelody:gameMelody;
- const note=melody[musicIndex%melody.length];
+ const ac=getAudio();
+ if(!ac)return;
 
- const duration=musicMode==="menu"?.32:.20;
- const volume=musicMode==="menu"?.035:.045;
+ const isMenu=musicMode==="menu";
+ const notes=isMenu?menuNotes:gameNotes;
+ const chord=notes[musicIndex%notes.length];
 
- playMusicNote(note,duration,volume,"triangle");
+ const beat=isMenu?.48:.29;
+ const volume=isMenu?.12:.16;
+ const now=ac.currentTime+.03;
 
- // Soft bass notes
- if(musicIndex%4===0){
-  playMusicNote(note/2,duration*2,volume*.65,"sine");
+ /* Main melody */
+ makeMusicNote(
+  chord[0],now,beat*.85,volume,"triangle"
+ );
+
+ /* Second melody note */
+ makeMusicNote(
+  chord[1],now+beat*.32,beat*.75,volume*.65,"sine"
+ );
+
+ /* High melody note */
+ makeMusicNote(
+  chord[2],now+beat*.62,beat*.75,volume*.55,"triangle"
+ );
+
+ /* Bass */
+ const bass=chord[0]/2;
+ makeMusicNote(
+  bass,now,beat*1.8,volume*.65,"sine"
+ );
+
+ /* Extra rhythm notes in gameplay */
+ if(!isMenu){
+  makeMusicNote(
+   chord[1]/2,now+beat*.5,beat*.35,
+   volume*.45,"square"
+  );
  }
 
  musicIndex++;
 }
 
-function stopMusic(){
- if(musicTimer!==null){
-  clearInterval(musicTimer);
-  musicTimer=null;
- }
- musicMode=null;
-}
+/* Start music */
 
 function startMusic(mode){
- if(!soundOn){
-  stopMusic();
-  return;
- }
+ if(!soundOn||!audioUnlocked)return;
+
+ const ac=getAudio();
+ if(!ac)return;
 
  if(musicMode===mode&&musicTimer!==null)return;
 
  stopMusic();
 
- const ac=getAudio();
- if(!ac)return;
-
  musicMode=mode;
  musicIndex=0;
+
+ musicGain=ac.createGain();
+ musicGain.gain.setValueAtTime(0,ac.currentTime);
+ musicGain.gain.linearRampToValueAtTime(
+  mode==="menu"?.65:.8,
+  ac.currentTime+.8
+ );
+ musicGain.connect(ac.destination);
 
  musicStep();
 
@@ -278,10 +333,37 @@ function startMusic(mode){
    return;
   }
   musicStep();
- },mode==="menu"?300:220);
+ },mode==="menu"?480:290);
 }
 
-function updateMusicForState(){
+/* Stop music */
+
+function stopMusic(){
+ if(musicTimer!==null){
+  clearInterval(musicTimer);
+  musicTimer=null;
+ }
+
+ if(musicGain&&audio){
+  try{
+   const oldGain=musicGain;
+   oldGain.gain.cancelScheduledValues(audio.currentTime);
+   oldGain.gain.setTargetAtTime(
+    0,audio.currentTime,.04
+   );
+   setTimeout(()=>{
+    try{oldGain.disconnect()}catch(e){}
+   },250);
+  }catch(e){}
+ }
+
+ musicGain=null;
+ musicMode=null;
+}
+
+/* Change music based on game state */
+
+function updateMusic(){
  if(!soundOn){
   stopMusic();
   return;
@@ -296,24 +378,31 @@ function updateMusicForState(){
  }
 }
 
+/* First user interaction unlocks mobile audio */
+
+document.addEventListener("pointerdown",function(){
+ audioUnlocked=true;
+ getAudio();
+ updateMusic();
+},{passive:true});
+
+/* Sound ON/OFF */
+
 function toggleSound(){
  soundOn=!soundOn;
- $("soundBtn").textContent="SOUND: "+(soundOn?"ON":"OFF");
+
+ $("soundBtn").textContent=
+  "SOUND: "+(soundOn?"ON":"OFF");
 
  if(soundOn){
-  updateMusicForState();
+  audioUnlocked=true;
+  getAudio();
+  updateMusic();
   playSound(650);
  }else{
   stopMusic();
  }
 }
-
-/* Start menu music after the user's first touch/click */
-document.addEventListener("pointerdown",function(){
- if(gameState==="menu"&&soundOn){
-  startMusic("menu");
- }
-});
 
 /* BACKGROUND */
 
@@ -700,6 +789,10 @@ function mainMenu(){
  $("menuCoins").textContent="TOTAL COINS: "+totalCoins;
 
  drawBackground(gameTime);
+
+ if(audioUnlocked&&soundOn){
+  startMusic("menu");
+ }
 }
 
 /* GAME LOOP */
